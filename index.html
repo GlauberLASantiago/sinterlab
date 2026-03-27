@@ -395,7 +395,7 @@ const LANG = {
     htitle:'SINTERLAB', hsub:'DEMa · UFSCar · Simulador de Sinterização',
     sbMat:'Material', sbTemp:'Temp', sbTime:'Patamar', sbRate:'Taxa Aquec.',
     pFurnace:'CÂMARA DO FORNO', pMat:'MATÉRIA-PRIMA', pCtrl:'PARÂMETROS DO CICLO',
-    pChart:'CURVA TÉRMICA (TEMPO REAL)', pMicro:'MICROESTRUTURA (SIMULADA)',
+    pChart:'CURVA TÉRMICA (TEMPO SIMULADO)', pMicro:'MICROESTRUTURA (SIMULADA)',
     pRead:'PROPRIEDADES CALCULADAS', pHist:'HISTÓRICO DE EXPERIMENTOS',
     lTemp:'Temperatura de Sinterização', lTime:'Tempo de Patamar', lRate:'Taxa de Aquecimento',
     lStart:'⚡ INICIAR CICLO TÉRMICO', lSimulating:'SINTERIZANDO...',
@@ -421,9 +421,9 @@ const LANG = {
     alertGoodRange:'✓ Temperatura na faixa recomendada',
     mlGrain:'Grão', mlPore:'Poro',
     mInfo1:'A Física da Sinterização',
-    mInfo1d:'Cerâmicas não podem ser fundidas como metais. O processo de sinterização aquece o pó compactado a alta temperatura, ativando a difusão atómica. Os átomos migram para as interfaces entre partículas, formando pescoços e depois pontes sólidas. A porosidade diminui progressivamente. O equilíbrio entre temperatura e tempo determina a microestrutura final.',
+    mInfo1d:'Muitas cerâmicas são processadas por sinterização em vez de fusão completa. O pó compactado é aquecido a alta temperatura, tipicamente abaixo da fusão, ativando a difusão atómica. Os átomos migram para as interfaces entre partículas, formando pescoços e depois pontes sólidas. A porosidade diminui progressivamente. O equilíbrio entre temperatura, tempo e taxa de aquecimento influencia a microestrutura final.',
     mInfo2:'Como Usar',
-    mInfo2d:'1. Selecione o material cerâmico. 2. Ajuste temperatura, patamar e taxa de aquecimento. 3. Observe a curva térmica em tempo real. 4. Clique em Iniciar para simular. 5. Analise os resultados e a microestrutura gerada.',
+    mInfo2d:'1. Selecione o material cerâmico. 2. Ajuste temperatura, patamar e taxa de aquecimento. 3. Observe a curva térmica em tempo simulado acelerado. 4. Clique em Iniciar para simular. 5. Analise os resultados e a microestrutura gerada.',
     mInfo3:'Sistema de Pontuação',
     mInfo3d:'Pontuação máxima (100 pts) por sinterização perfeita. Cada ensaio desconta pontos por falha. Acumule pontos descobrindo as janelas ideais de cada material. O histórico registra todos os experimentos.',
     mTitle:'MANUAL DO LABORATÓRIO',
@@ -432,7 +432,7 @@ const LANG = {
     htitle:'SINTERLAB', hsub:'DEMa · UFSCar · Sintering Simulator',
     sbMat:'Material', sbTemp:'Temp', sbTime:'Dwell', sbRate:'Heat Rate',
     pFurnace:'FURNACE CHAMBER', pMat:'RAW MATERIAL', pCtrl:'CYCLE PARAMETERS',
-    pChart:'THERMAL CURVE (LIVE)', pMicro:'MICROSTRUCTURE (SIMULATED)',
+    pChart:'THERMAL CURVE (SIMULATED TIME)', pMicro:'MICROSTRUCTURE (SIMULATED)',
     pRead:'CALCULATED PROPERTIES', pHist:'EXPERIMENT HISTORY',
     lTemp:'Sintering Temperature', lTime:'Dwell Time', lRate:'Heating Rate',
     lStart:'⚡ START THERMAL CYCLE', lSimulating:'SINTERING...',
@@ -458,9 +458,9 @@ const LANG = {
     alertGoodRange:'✓ Temperature in recommended range',
     mlGrain:'Grain', mlPore:'Pore',
     mInfo1:'The Physics of Sintering',
-    mInfo1d:'Ceramics cannot be melted like metals. The sintering process heats compacted powder to high temperature, activating atomic diffusion. Atoms migrate to particle interfaces, forming necks and then solid bridges. Porosity decreases progressively. The balance between temperature and time determines the final microstructure.',
+    mInfo1d:'Many ceramics are processed by sintering rather than full melting. The compacted powder is heated to high temperature, typically below melting, activating atomic diffusion. Atoms migrate to particle interfaces, forming necks and then solid bridges. Porosity decreases progressively. The balance among temperature, time, and heating rate influences the final microstructure.',
     mInfo2:'How to Use',
-    mInfo2d:'1. Select the ceramic material. 2. Adjust temperature, dwell time, and heating rate. 3. Observe the thermal curve in real time. 4. Click Start to simulate. 5. Analyze results and generated microstructure.',
+    mInfo2d:'1. Select the ceramic material. 2. Adjust temperature, dwell time, and heating rate. 3. Observe the thermal curve in accelerated simulated time. 4. Click Start to simulate. 5. Analyze results and generated microstructure.',
     mInfo3:'Scoring System',
     mInfo3d:'Maximum score (100 pts) for perfect sintering. Each failed trial deducts points. Accumulate points by discovering ideal windows for each material. The history records all experiments.',
     mTitle:'LABORATORY MANUAL',
@@ -513,8 +513,60 @@ let hintIndex = 0;
 let chartData = [];
 let microGrains = [];
 let furnaceAnim = 0;
+let cycleProfile = null;
+const SIM_SPEEDUP = 1200; // simulated seconds per real second
+const MIN_RENDER_MS = 7000;
+const MAX_RENDER_MS = 14000;
 
 const T = () => LANG[lang];
+
+function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+
+function hexToRgb(hex) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : { r: 255, g: 255, b: 255 };
+}
+
+function formatSimTime(hours) {
+  const totalMinutes = Math.max(0, Math.round(hours * 60));
+  const hh = Math.floor(totalMinutes / 60);
+  const mm = totalMinutes % 60;
+  return `${String(hh).padStart(2,'0')}h${String(mm).padStart(2,'0')}`;
+}
+
+function buildCycleProfile() {
+  const ambient = 25;
+  const heatingHours = Math.max(0, (slTemp - ambient) / Math.max(slRate, 0.1) / 60);
+  const dwellHours = slTime;
+  const coolingRate = Math.max(40, slRate * 12); // accelerated but plausible order-of-magnitude for didactic cooling
+  const coolingHours = Math.max(0.2, (slTemp - ambient) / coolingRate / 60);
+  const totalHours = heatingHours + dwellHours + coolingHours;
+  const renderMs = clamp(totalHours * 3600 * 1000 / SIM_SPEEDUP, MIN_RENDER_MS, MAX_RENDER_MS);
+  return { ambient, heatingHours, dwellHours, coolingHours, totalHours, coolingRate, renderMs };
+}
+
+function getCycleState(progress) {
+  const cp = cycleProfile || buildCycleProfile();
+  const simHours = cp.totalHours * clamp(progress, 0, 1);
+  let curTemp, phase, phaseLabel;
+  if (simHours <= cp.heatingHours) {
+    const frac = cp.heatingHours > 0 ? simHours / cp.heatingHours : 1;
+    curTemp = cp.ambient + (slTemp - cp.ambient) * frac;
+    phase = 0;
+    phaseLabel = T().phaseHeat + ' ↑';
+  } else if (simHours <= cp.heatingHours + cp.dwellHours) {
+    curTemp = slTemp;
+    phase = 1;
+    phaseLabel = T().phaseSinter + ' ◉';
+  } else {
+    const coolElapsed = simHours - cp.heatingHours - cp.dwellHours;
+    const frac = cp.coolingHours > 0 ? coolElapsed / cp.coolingHours : 1;
+    curTemp = slTemp - (slTemp - cp.ambient) * clamp(frac, 0, 1);
+    phase = 2;
+    phaseLabel = T().phaseCool + ' ↓';
+  }
+  return { simHours, curTemp, phase, phaseLabel };
+}
 
 // ══════════════════════════════════════════════
 // INIT
@@ -530,6 +582,7 @@ function init() {
   updateHint();
   setInterval(updateHint, 8000);
   selectMat('alumina');
+  cycleProfile = buildCycleProfile();
 }
 
 // ══════════════════════════════════════════════
@@ -565,7 +618,9 @@ function updateUI() {
   setText('m-s1-t', t.mInfo1); setText('m-s1-d', t.mInfo1d);
   setText('m-s2-t', t.mInfo2); setText('m-s2-d', t.mInfo2d);
   setText('m-s3-t', t.mInfo3); setText('m-s3-d', t.mInfo3d);
+  cycleProfile = buildCycleProfile();
   updateStatusBar();
+  drawChart();
 }
 
 // ══════════════════════════════════════════════
@@ -601,6 +656,7 @@ function selectMat(id) {
   document.getElementById('result-box').style.display = 'none';
   resetReadouts();
   chartData = [];
+  cycleProfile = buildCycleProfile();
   drawChart();
 }
 
@@ -625,16 +681,20 @@ function setSlider(id, val, mn, mx, label, color) {
 function onTemp(v) {
   slTemp = parseInt(v);
   setSlider('temp', slTemp, selMat.sliderMin, selMat.sliderMax, slTemp+'°C', getTempColor());
+  cycleProfile = buildCycleProfile();
   updateStatusBar();
   updateTempAlerts();
   updateReadoutsLive();
   drawMicroLive();
+  drawChart();
 }
 function onTime(v) {
   slTime = parseFloat(v);
   setSlider('time', slTime, 0.5, 8, slTime+'h', 'var(--amber)');
+  cycleProfile = buildCycleProfile();
   updateStatusBar();
   updateReadoutsLive();
+  drawChart();
 }
 function onRate(v) {
   slRate = parseInt(v);
@@ -708,54 +768,61 @@ function computeResult(finalSinter=true) {
   const m = selMat;
 
   if(slTemp >= m.tempMelt) {
-    return { quality:'melt', density:0, porosity:100, strength:0, grain:0, score:0 };
+    return { quality:'melt', density:0, porosity:100, strength:0, grain:0, score:0, pts:0 };
   }
 
-  // Temp score
+  const centerTemp = (p.tempLow + p.tempHigh) / 2;
+  const halfTempBand = Math.max((p.tempHigh - p.tempLow) / 2, 1);
   let tScore;
-  if(slTemp < p.tempLow) tScore = Math.max(0,(slTemp-m.sliderMin)/(p.tempLow-m.sliderMin))*0.55;
-  else if(slTemp > p.tempHigh) tScore = Math.max(0,1-(slTemp-p.tempHigh)/(m.sliderMax-p.tempHigh))*0.65;
-  else tScore = 1 - Math.abs(slTemp - (p.tempLow+p.tempHigh)/2) / ((p.tempHigh-p.tempLow)/2) * 0.05;
+  if(slTemp < p.tempLow) tScore = clamp((slTemp - m.sliderMin) / Math.max(p.tempLow - m.sliderMin, 1) * 0.6, 0, 0.6);
+  else if(slTemp > p.tempHigh) tScore = clamp(1 - (slTemp - p.tempHigh) / Math.max(m.sliderMax - p.tempHigh, 1) * 0.8, 0, 0.9);
+  else tScore = clamp(1 - Math.abs(slTemp - centerTemp) / halfTempBand * 0.08, 0.92, 1);
 
-  // Time score
   let tmScore;
-  if(slTime < p.timeLow) tmScore = Math.max(0,slTime/p.timeLow)*0.6;
-  else if(slTime > p.timeHigh) tmScore = Math.max(0,1-(slTime-p.timeHigh)/(8-p.timeHigh))*0.75;
+  if(slTime < p.timeLow) tmScore = clamp((slTime / p.timeLow) * 0.7, 0, 0.7);
+  else if(slTime > p.timeHigh) tmScore = clamp(1 - (slTime - p.timeHigh) / Math.max(8 - p.timeHigh, 0.5) * 0.7, 0.2, 0.95);
   else tmScore = 1;
 
-  // Rate score
   let rScore;
-  if(slRate < p.rateLow) rScore = 0.8;
-  else if(slRate > p.rateHigh) rScore = Math.max(0.5,1-(slRate-p.rateHigh)/10);
+  if(slRate < p.rateLow) rScore = 0.9;
+  else if(slRate > p.rateHigh) rScore = clamp(1 - (slRate - p.rateHigh) / 12, 0.45, 1);
   else rScore = 1;
 
-  const score = tScore*0.6 + tmScore*0.3 + rScore*0.1;
+  const overheating = slTemp > p.tempHigh ? (slTemp - p.tempHigh) / Math.max(m.sliderMax - p.tempHigh, 1) : 0;
+  const overdwell = slTime > p.timeHigh ? (slTime - p.timeHigh) / Math.max(8 - p.timeHigh, 0.5) : 0;
+  const grainGrowthPenalty = clamp(0.65 * overheating + 0.35 * overdwell, 0, 1);
+  const underfirePenalty = clamp((p.tempLow - slTemp) / Math.max(p.tempLow - m.sliderMin, 1), 0, 1);
+  const undertimePenalty = clamp((p.timeLow - slTime) / Math.max(p.timeLow, 0.5), 0, 1);
+
+  const score = clamp(tScore*0.58 + tmScore*0.30 + rScore*0.12, 0, 1);
 
   let quality;
-  if(score >= 0.82) quality = 'perfect';
-  else if(slTemp > p.tempHigh && tScore < 0.55) quality = 'over';
+  if(grainGrowthPenalty > 0.22 && slTemp >= p.tempLow) quality = 'over';
+  else if(score >= 0.84 && grainGrowthPenalty < 0.12) quality = 'perfect';
   else quality = 'under';
 
-  let density, porosity, strength, grain;
-  if(quality==='perfect') {
-    density = m.densTheo * (0.95 + score*0.05);
-    porosity = 1 + (1-score)*4;
-    strength = 200 + score*300;
-    grain = 1 + (1-score)*8;
-  } else if(quality==='over') {
-    density = m.densTheo * (0.88+score*0.06);
-    porosity = 4+(1-score)*12;
-    strength = 80+(score)*100;
-    grain = 10+(1-score)*40;
+  let densFrac, porosity, strength, grain;
+  if(quality === 'perfect') {
+    densFrac = 0.955 + score*0.04;
+    porosity = 0.8 + (1-score)*4;
+    strength = 220 + score*280;
+    grain = 1.2 + grainGrowthPenalty*4 + (1-score)*4;
+  } else if(quality === 'over') {
+    densFrac = 0.90 + score*0.05;
+    porosity = 2 + (1-score)*10 + grainGrowthPenalty*6;
+    strength = 110 + score*120 - grainGrowthPenalty*70;
+    grain = 6 + grainGrowthPenalty*28 + (1-score)*10;
   } else {
-    density = m.densTheo * (0.45+score*0.45);
-    porosity = 15+(1-score)*45;
-    strength = 5+score*80;
-    grain = 0.5+score*3;
+    const lackOfSinter = clamp(0.65*underfirePenalty + 0.35*undertimePenalty, 0, 1);
+    densFrac = 0.50 + score*0.38 - lackOfSinter*0.05;
+    porosity = 12 + (1-score)*35 + lackOfSinter*10;
+    strength = 15 + score*90;
+    grain = 0.8 + score*2.5;
   }
 
-  const pts = quality==='perfect' ? Math.round(score*100) : quality==='over' ? Math.round(score*40) : Math.round(score*30);
-  return { quality, density, porosity, strength, grain, score, pts };
+  const density = m.densTheo * clamp(densFrac, 0, 0.995);
+  const pts = quality==='perfect' ? Math.round(score*100) : quality==='over' ? Math.round(score*45) : Math.round(score*30);
+  return { quality, density, porosity: clamp(porosity, 0, 100), strength: Math.max(0, strength), grain: Math.max(0.3, grain), score, pts };
 }
 
 // ══════════════════════════════════════════════
@@ -767,58 +834,49 @@ function startSinter() {
   sinterProgress = 0;
   chartData = [];
   currentResult = null;
+  cycleProfile = buildCycleProfile();
   document.getElementById('fire-btn').disabled = true;
   document.getElementById('fire-btn').textContent = T().lSimulating;
   document.getElementById('result-box').style.display='none';
 
-  const totalSteps = 120;
-  const heatSteps = 40, sinterSteps = 50, coolSteps = 30;
+  const totalSteps = 180;
   let step = 0;
+  const intervalMs = Math.max(30, Math.round(cycleProfile.renderMs / totalSteps));
 
   sinterInterval = setInterval(() => {
     step++;
-    const pct = step/totalSteps;
+    const pct = step / totalSteps;
+    const state = getCycleState(pct);
 
-    // Compute current temperature
-    let curTemp;
-    if(step <= heatSteps) {
-      curTemp = (slTemp * step/heatSteps);
-      document.getElementById('f-phase').textContent = T().phaseHeat + ' ↑';
-    } else if(step <= heatSteps+sinterSteps) {
-      curTemp = slTemp;
-      document.getElementById('f-phase').textContent = T().phaseSinter + ' ◉';
-    } else {
-      curTemp = slTemp * (1 - (step-heatSteps-sinterSteps)/coolSteps);
-      document.getElementById('f-phase').textContent = T().phaseCool + ' ↓';
-    }
+    document.getElementById('f-phase').textContent = `${state.phaseLabel} · ${formatSimTime(state.simHours)}`;
+    document.getElementById('f-tempnow').textContent = `${Math.round(state.curTemp)} °C`;
 
-    document.getElementById('f-tempnow').textContent = Math.round(curTemp) + ' °C';
-
-    // Chart data
-    chartData.push({ x: pct, temp: curTemp, phase: step<=heatSteps?0:step<=heatSteps+sinterSteps?1:2 });
+    chartData.push({ x: pct, temp: state.curTemp, phase: state.phase, simHours: state.simHours });
     drawChart();
 
-    // Live furnace
     furnaceAnim = pct;
-    drawFurnace(curTemp, step<=heatSteps?0:step<=heatSteps+sinterSteps?1:2, pct);
+    drawFurnace(state.curTemp, state.phase, pct);
 
-    // Live micro
-    const densProgress = step<=heatSteps ? step/heatSteps*0.3 : step<=heatSteps+sinterSteps ? 0.3+(step-heatSteps)/sinterSteps*0.7 : 1;
+    const densProgress = state.phase === 0
+      ? (cycleProfile.heatingHours > 0 ? state.simHours / cycleProfile.heatingHours * 0.35 : 0.35)
+      : state.phase === 1
+      ? 0.35 + ((state.simHours - cycleProfile.heatingHours) / Math.max(cycleProfile.dwellHours, 0.001)) * 0.65
+      : 1;
     const r = computeResult(false);
-    drawMicro(densProgress, r.porosity);
+    drawMicro(clamp(densProgress, 0, 1), r.porosity);
 
     if(step >= totalSteps) {
       clearInterval(sinterInterval);
       finishSinter();
     }
-  }, 50);
+  }, intervalMs);
 }
 
 function finishSinter() {
   sinterRunning = false;
   document.getElementById('fire-btn').disabled = false;
   document.getElementById('fire-btn').textContent = T().lStart;
-  document.getElementById('f-phase').textContent = T().phaseDone + ' ✓';
+  document.getElementById('f-phase').textContent = T().phaseDone + ' ✓ · ' + formatSimTime((cycleProfile && cycleProfile.totalHours) || 0);
   document.getElementById('f-tempnow').textContent = '25 °C';
 
   const result = computeResult(true);
@@ -1138,8 +1196,9 @@ function drawChart() {
 
   // X axis labels
   ctx.textAlign='center';
-  ['0','25','50','75','100%'].forEach((l,i)=>{
-    ctx.fillText(l, pad.l+iW/4*i, H-pad.b+10);
+  const totalHours = (cycleProfile && cycleProfile.totalHours) || 1;
+  [0,0.25,0.5,0.75,1].forEach((f,i)=>{
+    ctx.fillText(formatSimTime(totalHours*f), pad.l+iW/4*i, H-pad.b+10);
   });
 
   // Melt line
@@ -1227,6 +1286,8 @@ function initMicro() {
   canvas.height = 130;
   generateGrains(40);
   drawMicro(0, 50);
+  document.getElementById('f-phase').textContent = 'IDLE';
+  document.getElementById('f-tempnow').textContent = '25 °C';
 }
 
 function generateGrains(n) {
@@ -1276,10 +1337,11 @@ function drawMicro(densProgress, porosity) {
       else ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
     }
     ctx.closePath();
+    const rgb = hexToRgb(g.color);
     const grd = ctx.createRadialGradient(0,0,0,0,0,gr);
-    grd.addColorStop(0,g.color.replace('#','rgba(')+','+alpha+')');
-    grd.addColorStop(0.6,g.color+'bb');
-    grd.addColorStop(1,g.color+'44');
+    grd.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`);
+    grd.addColorStop(0.6, `rgba(${rgb.r},${rgb.g},${rgb.b},0.73)`);
+    grd.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0.27)`);
     ctx.fillStyle = grd;
     ctx.fill();
     ctx.strokeStyle = g.color+'60'; ctx.lineWidth=0.5; ctx.stroke();
