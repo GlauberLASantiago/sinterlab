@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DEMa Lab · Sinterização</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #060810;
+  --panel: #0b0f1a;
+  --panel2: #0f1525;
+  --border: rgba(255,255,255,0.06);
+  --orange: #ff6b1a;
+  --amber: #ffb547;
+  --red: #ff3333;
+  --blue: #4db8ff;
+  --green: #39ff96;
+  --cyan: #00e5ff;
+  --text: #c8d8f0;
+  --dim: #4a5a7a;
+  --glow-o: rgba(255,107,26,0.6);
+  --glow-g: rgba(57,255,150,0.5);
+  --glow-r: rgba(255,51,51,0.6);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;min-height:100vh;background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;overflow-x:hidden}
+body{cursor:crosshair}
+
+/* ── SCANLINES overlay ── */
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);pointer-events:none;z-index:9999}
+
+/* ── STARS BG ── */
+#bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+/* ── LAYOUT ── */
+#app{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:16px;min-height:100vh;display:flex;flex-direction:column}
+
+/* ── HEADER ── */
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);margin-bottom:16px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-icon{width:36px;height:36px;border:2px solid var(--orange);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 12px var(--glow-o);animation:logoPulse 3s ease-in-out infinite}
+@keyframes logoPulse{0%,100%{box-shadow:0 0 12px var(--glow-o)}50%{box-shadow:0 0 24px var(--glow-o),inset 0 0 8px rgba(255,107,26,0.2)}}
+.logo-text{font-family:'Orbitron',monospace;font-size:13px;font-weight:700;color:var(--orange);letter-spacing:0.2em}
+.logo-sub{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);letter-spacing:0.15em;margin-top:2px}
+.header-right{display:flex;align-items:center;gap:10px}
+.lang-btn{font-family:'Orbitron',monospace;font-size:10px;padding:5px 10px;border:1px solid var(--border);border-radius:4px;background:transparent;color:var(--dim);cursor:pointer;transition:all 0.2s}
+.lang-btn.active{border-color:var(--orange);color:var(--orange);box-shadow:0 0 8px rgba(255,107,26,0.3)}
+.info-btn{width:32px;height:32px;border:1px solid var(--border);border-radius:4px;background:transparent;color:var(--dim);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all 0.2s}
+.info-btn:hover{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 8px rgba(0,229,255,0.3)}
+
+/* ── STATUS BAR ── */
+.status-bar{display:flex;gap:16px;padding:8px 12px;background:var(--panel);border:1px solid var(--border);border-radius:6px;margin-bottom:16px;flex-wrap:wrap}
+.stat-item{display:flex;align-items:center;gap:8px;font-family:'Share Tech Mono',monospace;font-size:11px}
+.stat-label{color:var(--dim);text-transform:uppercase;letter-spacing:0.1em}
+.stat-value{color:var(--cyan);font-weight:700}
+.stat-sep{color:var(--border);margin:0 4px}
+.score-badge{margin-left:auto;font-family:'Orbitron',monospace;font-size:12px;color:var(--amber);border:1px solid rgba(255,181,71,0.3);padding:3px 10px;border-radius:4px}
+
+/* ── MAIN GRID ── */
+.main-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1}
+@media(max-width:780px){.main-grid{grid-template-columns:1fr}}
+
+/* ── PANELS ── */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;position:relative;overflow:hidden}
+.panel::before{content:'';position:absolute;inset:0;border-radius:8px;pointer-events:none}
+.panel-title{font-family:'Orbitron',monospace;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.panel-title::before{content:'';display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--orange)}
+
+/* ── FURNACE CANVAS ── */
+#furnace-canvas{width:100%;border-radius:6px;border:1px solid var(--border);background:#000;display:block;cursor:default}
+
+/* ── SLIDERS ── */
+.slider-group{margin-bottom:14px}
+.slider-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.slider-label{font-size:12px;color:var(--text);letter-spacing:0.05em}
+.slider-value{font-family:'Orbitron',monospace;font-size:16px;font-weight:700;transition:color 0.3s}
+.slider-track{position:relative;height:6px;background:#1a2035;border-radius:3px;margin-bottom:4px}
+.slider-fill{position:absolute;left:0;top:0;height:100%;border-radius:3px;transition:width 0.05s,background 0.3s;pointer-events:none}
+input[type=range]{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;height:6px}
+input[type=range]+.thumb{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:var(--orange);border:2px solid #fff;transform:translate(-50%,-50%);pointer-events:none;transition:left 0.05s,box-shadow 0.3s;box-shadow:0 0 10px var(--glow-o)}
+.slider-range{display:flex;justify-content:space-between;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--dim)}
+
+/* ── CHART ── */
+#chart-canvas{width:100%;display:block;border-radius:4px}
+
+/* ── MATERIAL SELECTOR ── */
+.mat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mat-card{padding:10px 12px;border:1px solid var(--border);border-radius:6px;cursor:pointer;transition:all 0.2s;background:transparent}
+.mat-card:hover{border-color:rgba(255,107,26,0.4);background:rgba(255,107,26,0.05)}
+.mat-card.active{border-color:var(--orange);background:rgba(255,107,26,0.08);box-shadow:0 0 12px rgba(255,107,26,0.2)}
+.mat-name{font-weight:700;font-size:12px;color:var(--text);margin-bottom:2px}
+.mat-info{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim)}
+.mat-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;flex-shrink:0}
+
+/* ── MICROSTRUCTURE ── */
+#micro-canvas{width:100%;border-radius:6px;border:1px solid var(--border);background:#000;display:block}
+
+/* ── READOUTS ── */
+.readout-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.readout{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center}
+.readout-val{font-family:'Orbitron',monospace;font-size:20px;font-weight:900;transition:color 0.5s,text-shadow 0.5s}
+.readout-unit{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--dim);display:block;margin-top:2px}
+.readout-label{font-size:10px;color:var(--dim);margin-top:4px;text-transform:uppercase;letter-spacing:0.08em}
+.meter-bar{height:4px;background:#1a2035;border-radius:2px;margin-top:6px;overflow:hidden}
+.meter-fill{height:100%;border-radius:2px;transition:width 0.8s cubic-bezier(.22,1,.36,1),background 0.5s}
+
+/* ── START / FIRE BTN ── */
+.fire-btn{width:100%;padding:14px;font-family:'Orbitron',monospace;font-size:13px;font-weight:700;letter-spacing:0.15em;border:none;border-radius:6px;background:linear-gradient(135deg,#ff6b1a,#ff3333);color:#fff;cursor:pointer;transition:all 0.2s;text-transform:uppercase;box-shadow:0 4px 20px rgba(255,107,26,0.4);margin-top:12px}
+.fire-btn:hover{transform:translateY(-2px);box-shadow:0 6px 30px rgba(255,107,26,0.6)}
+.fire-btn:active{transform:translateY(0)}
+.fire-btn:disabled{background:#1a2035;color:var(--dim);cursor:not-allowed;box-shadow:none;transform:none}
+
+/* ── STATUS BOX ── */
+.status-box{border-radius:6px;padding:12px;border:1px solid var(--border);margin-top:12px;transition:all 0.5s;font-size:13px;line-height:1.5}
+
+/* ── HISTORY ── */
+.history-list{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto}
+.history-item{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel2);border:1px solid var(--border);border-radius:5px;font-family:'Share Tech Mono',monospace;font-size:10px;cursor:pointer;transition:border-color 0.2s}
+.history-item:hover{border-color:rgba(255,107,26,0.3)}
+.hi-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.hi-mat{color:var(--text);flex:1}
+.hi-params{color:var(--dim)}
+.hi-score{font-family:'Orbitron',monospace;font-size:11px;font-weight:700}
+
+/* ── TOOLTIP ── */
+.tooltip{position:fixed;background:rgba(11,15,26,0.95);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--cyan);pointer-events:none;z-index:1000;white-space:nowrap;transition:opacity 0.1s}
+
+/* ── MODAL ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(8px);z-index:500;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 0.3s}
+.modal-overlay.open{opacity:1;pointer-events:all}
+.modal-box{background:var(--panel);border:1px solid rgba(255,107,26,0.3);border-radius:12px;padding:28px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 0 60px rgba(255,107,26,0.15);transform:scale(0.94);transition:transform 0.3s}
+.modal-overlay.open .modal-box{transform:scale(1)}
+.modal-h{font-family:'Orbitron',monospace;font-size:18px;color:var(--orange);margin-bottom:16px}
+.modal-section{margin-bottom:16px}
+.modal-section h3{font-size:12px;color:var(--cyan);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px}
+.modal-section p{font-size:13px;color:var(--text);line-height:1.7}
+.modal-close{position:absolute;top:16px;right:16px;background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--dim);width:28px;height:28px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center}
+.modal-close:hover{border-color:var(--red);color:var(--red)}
+
+/* ── PHASE INDICATOR ── */
+.phase-dots{display:flex;gap:6px;align-items:center;margin-bottom:14px}
+.phase-dot{width:8px;height:8px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);transition:all 0.3s}
+.phase-dot.active{background:var(--orange);border-color:var(--orange);box-shadow:0 0 8px var(--glow-o)}
+.phase-dot.done{background:var(--green);border-color:var(--green)}
+.phase-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);flex:1;text-transform:uppercase;letter-spacing:0.1em}
+
+/* ── ALERTS ── */
+.alert{padding:6px 10px;border-radius:4px;font-size:11px;font-family:'Share Tech Mono',monospace;border-left:3px solid;margin-top:6px;animation:alertIn 0.3s ease}
+@keyframes alertIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.alert-warn{background:rgba(255,181,71,0.08);border-color:var(--amber);color:var(--amber)}
+.alert-danger{background:rgba(255,51,51,0.08);border-color:var(--red);color:var(--red)}
+.alert-ok{background:rgba(57,255,150,0.08);border-color:var(--green);color:var(--green)}
+
+/* ── SINTER PROGRESS ── */
+.sinter-progress{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center}
+.sinter-progress h2{font-family:'Orbitron',monospace;font-size:14px;color:var(--orange);letter-spacing:0.2em;margin-bottom:8px}
+.prog-bar{width:100%;height:6px;background:#1a2035;border-radius:3px;overflow:hidden;margin:10px 0}
+.prog-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--orange),var(--red));transition:width 0.1s linear}
+.prog-label{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim)}
+
+/* ── BADGE ── */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:3px;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:0.1em}
+.badge-perfect{background:rgba(57,255,150,0.15);color:var(--green);border:1px solid rgba(57,255,150,0.3)}
+.badge-under{background:rgba(77,184,255,0.1);color:var(--blue);border:1px solid rgba(77,184,255,0.3)}
+.badge-over{background:rgba(255,181,71,0.1);color:var(--amber);border:1px solid rgba(255,181,71,0.3)}
+.badge-melt{background:rgba(255,51,51,0.12);color:var(--red);border:1px solid rgba(255,51,51,0.3)}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,107,26,0.3);border-radius:2px}
+
+/* ── HINT BOX ── */
+.hint-box{background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.12);border-radius:5px;padding:8px 10px;font-size:11px;color:rgba(0,229,255,0.7);line-height:1.5}
+
+/* ── ANIM ── */
+@keyframes fadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.fade-in{animation:fadeIn 0.4s ease forwards}
+@keyframes glitch{0%,90%,100%{transform:none}91%{transform:skewX(-2deg) translateX(2px)}93%{transform:skewX(2deg) translateX(-2px)}95%{transform:none}}
+.glitch{animation:glitch 5s infinite}
+
+.separator{height:1px;background:var(--border);margin:10px 0}
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+<div id="tooltip" class="tooltip" style="opacity:0"></div>
+
+<!-- INFO MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal-box" style="position:relative">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-h glitch" id="m-title">MANUAL DO LABORATÓRIO</div>
+    <div class="modal-section">
+      <h3 id="m-s1-t">A Física da Sinterização</h3>
+      <p id="m-s1-d"></p>
+    </div>
+    <div class="modal-section">
+      <h3 id="m-s2-t">Como Usar o Simulador</h3>
+      <p id="m-s2-d"></p>
+    </div>
+    <div class="modal-section">
+      <h3 id="m-s3-t">Dicas de Pontuação</h3>
+      <p id="m-s3-d"></p>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🔥</div>
+      <div>
+        <div class="logo-text" id="h-title">SINTERLAB</div>
+        <div class="logo-sub" id="h-sub">DEMa · UFSCar · Simulador de Sinterização</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="info-btn" onclick="openModal()" title="Manual">ℹ</button>
+      <button class="lang-btn active" id="btn-pt" onclick="setLang('pt')">PT</button>
+      <button class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
+    </div>
+  </header>
+
+  <!-- STATUS BAR -->
+  <div class="status-bar">
+    <div class="stat-item">
+      <span class="stat-label" id="sb-mat-l">Material</span>
+      <span class="stat-value" id="sb-mat">—</span>
+    </div>
+    <span class="stat-sep">|</span>
+    <div class="stat-item">
+      <span class="stat-label" id="sb-t-l">Temp</span>
+      <span class="stat-value" id="sb-temp">—</span>
+    </div>
+    <span class="stat-sep">|</span>
+    <div class="stat-item">
+      <span class="stat-label" id="sb-tm-l">Patamar</span>
+      <span class="stat-value" id="sb-time">—</span>
+    </div>
+    <span class="stat-sep">|</span>
+    <div class="stat-item">
+      <span class="stat-label" id="sb-rate-l">Taxa Aquec.</span>
+      <span class="stat-value" id="sb-rate">—</span>
+    </div>
+    <div class="score-badge" id="score-badge">SCORE: 0</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main-grid">
+
+    <!-- LEFT COL -->
+    <div style="display:flex;flex-direction:column;gap:12px">
+
+      <!-- FURNACE VISUAL -->
+      <div class="panel" style="padding:12px">
+        <div class="panel-title" id="p-furnace-t">CÂMARA DO FORNO</div>
+        <canvas id="furnace-canvas" height="220"></canvas>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim)">
+          <span id="f-phase">—</span>
+          <span id="f-tempnow">— °C</span>
+        </div>
+      </div>
+
+      <!-- MATERIAL SELECTOR -->
+      <div class="panel">
+        <div class="panel-title" id="p-mat-t">MATÉRIA-PRIMA</div>
+        <div class="mat-grid" id="mat-grid"></div>
+      </div>
+
+      <!-- CONTROLS -->
+      <div class="panel">
+        <div class="panel-title" id="p-ctrl-t">PARÂMETROS DO CICLO</div>
+
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label" id="l-temp">Temperatura de Sinterização</span>
+            <span class="slider-value" id="v-temp" style="color:var(--orange)">1200 °C</span>
+          </div>
+          <div class="slider-track" id="track-temp">
+            <div class="slider-fill" id="fill-temp" style="width:50%;background:linear-gradient(90deg,#4db8ff,#ff6b1a)"></div>
+            <input type="range" id="sl-temp" min="500" max="2500" step="10" value="1200" oninput="onTemp(this.value)">
+            <div class="thumb" id="thumb-temp" style="left:50%"></div>
+          </div>
+          <div class="slider-range"><span id="sl-temp-min">500°C</span><span id="sl-temp-max">2500°C</span></div>
+          <div id="temp-alerts"></div>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label" id="l-time">Tempo de Patamar</span>
+            <span class="slider-value" id="v-time" style="color:var(--amber)">2.0 h</span>
+          </div>
+          <div class="slider-track" id="track-time">
+            <div class="slider-fill" id="fill-time" style="width:33%;background:var(--amber)"></div>
+            <input type="range" id="sl-time" min="0.5" max="8" step="0.5" value="2" oninput="onTime(this.value)">
+            <div class="thumb" id="thumb-time" style="left:33%;background:var(--amber);box-shadow:0 0 10px rgba(255,181,71,0.6)"></div>
+          </div>
+          <div class="slider-range"><span>0.5h</span><span>8h</span></div>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label" id="l-rate">Taxa de Aquecimento</span>
+            <span class="slider-value" id="v-rate" style="color:var(--cyan)">5 °C/min</span>
+          </div>
+          <div class="slider-track">
+            <div class="slider-fill" id="fill-rate" style="width:25%;background:var(--cyan)"></div>
+            <input type="range" id="sl-rate" min="1" max="20" step="1" value="5" oninput="onRate(this.value)">
+            <div class="thumb" id="thumb-rate" style="left:25%;background:var(--cyan);box-shadow:0 0 10px rgba(0,229,255,0.5)"></div>
+          </div>
+          <div class="slider-range"><span>1°C/min</span><span>20°C/min</span></div>
+        </div>
+
+        <button class="fire-btn" id="fire-btn" onclick="startSinter()">
+          ⚡ INICIAR CICLO TÉRMICO
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT COL -->
+    <div style="display:flex;flex-direction:column;gap:12px">
+
+      <!-- THERMAL CURVE CHART -->
+      <div class="panel" style="padding:12px">
+        <div class="panel-title" id="p-chart-t">CURVA TÉRMICA (TEMPO REAL)</div>
+        <canvas id="chart-canvas" height="160"></canvas>
+      </div>
+
+      <!-- MICROSTRUCTURE -->
+      <div class="panel" style="padding:12px">
+        <div class="panel-title" id="p-micro-t">MICROESTRUTURA (SIMULADA)</div>
+        <canvas id="micro-canvas" height="130"></canvas>
+        <div style="display:flex;gap:12px;margin-top:6px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--dim)">
+          <span id="micro-label-grain">●  <span id="ml-grain" style="color:var(--text)">Grão</span></span>
+          <span>○  <span id="ml-pore" style="color:var(--text)">Poro</span></span>
+          <span id="micro-state" style="margin-left:auto;color:var(--orange)"></span>
+        </div>
+      </div>
+
+      <!-- READOUTS -->
+      <div class="panel">
+        <div class="panel-title" id="p-read-t">PROPRIEDADES CALCULADAS</div>
+        <div class="readout-grid">
+          <div class="readout">
+            <div class="readout-val" id="r-density" style="color:var(--cyan)">—</div>
+            <span class="readout-unit">g/cm³</span>
+            <div class="readout-label" id="rl-density">Densidade</div>
+            <div class="meter-bar"><div class="meter-fill" id="m-density" style="width:0%;background:var(--cyan)"></div></div>
+          </div>
+          <div class="readout">
+            <div class="readout-val" id="r-porosity" style="color:var(--blue)">—</div>
+            <span class="readout-unit">%</span>
+            <div class="readout-label" id="rl-porosity">Porosidade</div>
+            <div class="meter-bar"><div class="meter-fill" id="m-porosity" style="width:0%;background:var(--blue)"></div></div>
+          </div>
+          <div class="readout">
+            <div class="readout-val" id="r-strength" style="color:var(--green)">—</div>
+            <span class="readout-unit">MPa</span>
+            <div class="readout-label" id="rl-strength">Resistência</div>
+            <div class="meter-bar"><div class="meter-fill" id="m-strength" style="width:0%;background:var(--green)"></div></div>
+          </div>
+          <div class="readout">
+            <div class="readout-val" id="r-grain" style="color:var(--amber)">—</div>
+            <span class="readout-unit">μm</span>
+            <div class="readout-label" id="rl-grain">Tamanho de Grão</div>
+            <div class="meter-bar"><div class="meter-fill" id="m-grain" style="width:0%;background:var(--amber)"></div></div>
+          </div>
+        </div>
+        <div class="status-box" id="result-box" style="display:none"></div>
+      </div>
+
+      <!-- EXPERIMENT HISTORY -->
+      <div class="panel">
+        <div class="panel-title" id="p-hist-t">HISTÓRICO DE EXPERIMENTOS</div>
+        <div class="history-list" id="history-list">
+          <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);text-align:center;padding:16px" id="hist-empty">Nenhum experimento realizado</div>
+        </div>
+        <div class="separator"></div>
+        <div class="hint-box" id="hint-box"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+// TRANSLATIONS
+// ══════════════════════════════════════════════
+const LANG = {
+  pt: {
+    htitle:'SINTERLAB', hsub:'DEMa · UFSCar · Simulador de Sinterização',
+    sbMat:'Material', sbTemp:'Temp', sbTime:'Patamar', sbRate:'Taxa Aquec.',
+    pFurnace:'CÂMARA DO FORNO', pMat:'MATÉRIA-PRIMA', pCtrl:'PARÂMETROS DO CICLO',
+    pChart:'CURVA TÉRMICA (TEMPO REAL)', pMicro:'MICROESTRUTURA (SIMULADA)',
+    pRead:'PROPRIEDADES CALCULADAS', pHist:'HISTÓRICO DE EXPERIMENTOS',
+    lTemp:'Temperatura de Sinterização', lTime:'Tempo de Patamar', lRate:'Taxa de Aquecimento',
+    lStart:'⚡ INICIAR CICLO TÉRMICO', lSimulating:'SINTERIZANDO...',
+    rlDensity:'Densidade', rlPorosity:'Porosidade', rlStrength:'Resistência', rlGrain:'Tamanho de Grão',
+    phaseHeat:'Aquecimento', phaseSinter:'Sinterização', phaseCool:'Arrefecimento', phaseDone:'Concluído',
+    statusPerfect:'✦ Sinterização perfeita. Densificação ótima alcançada. Microestrutura uniforme, grão controlado.',
+    statusUnder:'▲ Sub-sinterizado. Alta porosidade residual. A peça apresenta baixa resistência mecânica.',
+    statusOver:'▼ Sobre-sinterizado. Crescimento excessivo de grão. Resistência reduzida por fragilidade.',
+    statusMelt:'✕ FALHA CATASTRÓFICA. A temperatura excedeu o ponto de fusão. A amostra foi destruída.',
+    qualPerfect:'ÓTIMO', qualUnder:'SUB-SINT.', qualOver:'SOBRE-SINT.', qualMelt:'FUNDIU',
+    histEmpty:'Nenhum experimento realizado',
+    hints:[
+      'A temperatura ótima de sinterização é geralmente 0.7–0.9× o ponto de fusão do material.',
+      'Taxa de aquecimento rápida pode causar gradientes térmicos e trincas.',
+      'Alumina requer temperaturas muito superiores às da argila comum.',
+      'Patamar longo com temperatura moderada pode ser tão eficaz quanto temperatura alta.',
+      'A Zircônia tem uma das melhores resistências à fratura entre as cerâmicas.',
+      'Carbeto de Silício exige as condições mais extremas de sinterização.',
+      'Porosidade acima de 10% compromete significativamente as propriedades mecânicas.',
+    ],
+    alertNearMelt:'⚠ Temperatura próxima ao ponto de fusão!',
+    alertAboveMelt:'✕ Acima do ponto de fusão — amostra destruída',
+    alertGoodRange:'✓ Temperatura na faixa recomendada',
+    mlGrain:'Grão', mlPore:'Poro',
+    mInfo1:'A Física da Sinterização',
+    mInfo1d:'Cerâmicas não podem ser fundidas como metais. O processo de sinterização aquece o pó compactado a alta temperatura, ativando a difusão atómica. Os átomos migram para as interfaces entre partículas, formando pescoços e depois pontes sólidas. A porosidade diminui progressivamente. O equilíbrio entre temperatura e tempo determina a microestrutura final.',
+    mInfo2:'Como Usar',
+    mInfo2d:'1. Selecione o material cerâmico. 2. Ajuste temperatura, patamar e taxa de aquecimento. 3. Observe a curva térmica em tempo real. 4. Clique em Iniciar para simular. 5. Analise os resultados e a microestrutura gerada.',
+    mInfo3:'Sistema de Pontuação',
+    mInfo3d:'Pontuação máxima (100 pts) por sinterização perfeita. Cada ensaio desconta pontos por falha. Acumule pontos descobrindo as janelas ideais de cada material. O histórico registra todos os experimentos.',
+    mTitle:'MANUAL DO LABORATÓRIO',
+  },
+  en: {
+    htitle:'SINTERLAB', hsub:'DEMa · UFSCar · Sintering Simulator',
+    sbMat:'Material', sbTemp:'Temp', sbTime:'Dwell', sbRate:'Heat Rate',
+    pFurnace:'FURNACE CHAMBER', pMat:'RAW MATERIAL', pCtrl:'CYCLE PARAMETERS',
+    pChart:'THERMAL CURVE (LIVE)', pMicro:'MICROSTRUCTURE (SIMULATED)',
+    pRead:'CALCULATED PROPERTIES', pHist:'EXPERIMENT HISTORY',
+    lTemp:'Sintering Temperature', lTime:'Dwell Time', lRate:'Heating Rate',
+    lStart:'⚡ START THERMAL CYCLE', lSimulating:'SINTERING...',
+    rlDensity:'Density', rlPorosity:'Porosity', rlStrength:'Strength', rlGrain:'Grain Size',
+    phaseHeat:'Heating', phaseSinter:'Sintering', phaseCool:'Cooling', phaseDone:'Done',
+    statusPerfect:'✦ Perfect sintering. Optimal densification achieved. Uniform microstructure, controlled grain.',
+    statusUnder:'▲ Under-fired. High residual porosity. Low mechanical strength.',
+    statusOver:'▼ Over-fired. Excessive grain growth. Brittleness reduced strength.',
+    statusMelt:'✕ CATASTROPHIC FAILURE. Temperature exceeded melting point. Sample destroyed.',
+    qualPerfect:'PERFECT', qualUnder:'UNDER-FIRED', qualOver:'OVER-FIRED', qualMelt:'MELTED',
+    histEmpty:'No experiments yet',
+    hints:[
+      'Optimal sintering temperature is typically 0.7–0.9× the material\'s melting point.',
+      'Fast heating rates can cause thermal gradients and cracks.',
+      'Alumina requires much higher temperatures than common clay.',
+      'Long dwell at moderate temperature can be as effective as high temperature.',
+      'Zirconia has one of the best fracture toughness values among ceramics.',
+      'Silicon Carbide requires the most extreme sintering conditions.',
+      'Porosity above 10% significantly compromises mechanical properties.',
+    ],
+    alertNearMelt:'⚠ Temperature near melting point!',
+    alertAboveMelt:'✕ Above melting point — sample destroyed',
+    alertGoodRange:'✓ Temperature in recommended range',
+    mlGrain:'Grain', mlPore:'Pore',
+    mInfo1:'The Physics of Sintering',
+    mInfo1d:'Ceramics cannot be melted like metals. The sintering process heats compacted powder to high temperature, activating atomic diffusion. Atoms migrate to particle interfaces, forming necks and then solid bridges. Porosity decreases progressively. The balance between temperature and time determines the final microstructure.',
+    mInfo2:'How to Use',
+    mInfo2d:'1. Select the ceramic material. 2. Adjust temperature, dwell time, and heating rate. 3. Observe the thermal curve in real time. 4. Click Start to simulate. 5. Analyze results and generated microstructure.',
+    mInfo3:'Scoring System',
+    mInfo3d:'Maximum score (100 pts) for perfect sintering. Each failed trial deducts points. Accumulate points by discovering ideal windows for each material. The history records all experiments.',
+    mTitle:'LABORATORY MANUAL',
+  }
+};
+
+// ══════════════════════════════════════════════
+// MATERIALS
+// ══════════════════════════════════════════════
+const MATS = [
+  { id:'alumina', color:'#4db8ff', icon:'⬡',
+    name_pt:'Alumina (Al₂O₃)', name_en:'Alumina (Al₂O₃)',
+    info_pt:'Alta pureza · Refratária', info_en:'High purity · Refractory',
+    tempMelt:2072, densTheo:3.99,
+    perfect:{ tempLow:1500, tempHigh:1650, timeLow:1.5, timeHigh:3.5, rateLow:2, rateHigh:8 },
+    sliderMin:1000, sliderMax:2200 },
+  { id:'zirconia', color:'#b48aff', icon:'◈',
+    name_pt:'Zircônia (ZrO₂)', name_en:'Zirconia (ZrO₂)',
+    info_pt:'Alta tenacidade · Biocompat.', info_en:'High toughness · Biocompat.',
+    tempMelt:2715, densTheo:6.09,
+    perfect:{ tempLow:1300, tempHigh:1500, timeLow:2, timeHigh:4, rateLow:2, rateHigh:6 },
+    sliderMin:900, sliderMax:2000 },
+  { id:'clay', color:'#ff9a56', icon:'⬟',
+    name_pt:'Argila Comum', name_en:'Common Clay',
+    info_pt:'Cerâmica tradicional · Baixa T', info_en:'Traditional · Low T',
+    tempMelt:1750, densTheo:2.65,
+    perfect:{ tempLow:900, tempHigh:1150, timeLow:0.5, timeHigh:2, rateLow:3, rateHigh:12 },
+    sliderMin:500, sliderMax:1400 },
+  { id:'sic', color:'#39ff96', icon:'◆',
+    name_pt:'Carbeto de Silício (SiC)', name_en:'Silicon Carbide (SiC)',
+    info_pt:'Ultra-duro · Alta T extrema', info_en:'Ultra-hard · Extreme high T',
+    tempMelt:2730, densTheo:3.21,
+    perfect:{ tempLow:1900, tempHigh:2200, timeLow:0.5, timeHigh:2, rateLow:3, rateHigh:10 },
+    sliderMin:1400, sliderMax:2500 },
+];
+
+// ══════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════
+let lang = 'pt';
+let selMat = MATS[0];
+let slTemp = 1500, slTime = 2, slRate = 5;
+let history = [];
+let totalScore = 0;
+let sinterRunning = false;
+let sinterProgress = 0;
+let sinterInterval = null;
+let currentResult = null;
+let hintIndex = 0;
+let chartData = [];
+let microGrains = [];
+let furnaceAnim = 0;
+
+const T = () => LANG[lang];
+
+// ══════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════
+function init() {
+  buildMats();
+  initBg();
+  initFurnace();
+  initChart();
+  initMicro();
+  updateSliders();
+  updateUI();
+  updateHint();
+  setInterval(updateHint, 8000);
+  selectMat('alumina');
+}
+
+// ══════════════════════════════════════════════
+// LANGUAGE
+// ══════════════════════════════════════════════
+function setLang(l) {
+  lang = l;
+  document.getElementById('btn-pt').classList.toggle('active', l==='pt');
+  document.getElementById('btn-en').classList.toggle('active', l==='en');
+  buildMats();
+  updateUI();
+  updateHint();
+  if (currentResult) showResult(currentResult);
+}
+
+function updateUI() {
+  const t = T();
+  const setText = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
+  setText('h-title', t.htitle); setText('h-sub', t.hsub);
+  setText('sb-mat-l', t.sbMat); setText('sb-t-l', t.sbTemp);
+  setText('sb-tm-l', t.sbTime); setText('sb-rate-l', t.sbRate);
+  setText('p-furnace-t', t.pFurnace); setText('p-mat-t', t.pMat);
+  setText('p-ctrl-t', t.pCtrl); setText('p-chart-t', t.pChart);
+  setText('p-micro-t', t.pMicro); setText('p-read-t', t.pRead);
+  setText('p-hist-t', t.pHist);
+  setText('l-temp', t.lTemp); setText('l-time', t.lTime); setText('l-rate', t.lRate);
+  document.getElementById('fire-btn').textContent = sinterRunning ? t.lSimulating : t.lStart;
+  setText('rl-density', t.rlDensity); setText('rl-porosity', t.rlPorosity);
+  setText('rl-strength', t.rlStrength); setText('rl-grain', t.rlGrain);
+  setText('hist-empty', t.histEmpty);
+  setText('ml-grain', t.mlGrain); setText('ml-pore', t.mlPore);
+  setText('m-title', t.mTitle);
+  setText('m-s1-t', t.mInfo1); setText('m-s1-d', t.mInfo1d);
+  setText('m-s2-t', t.mInfo2); setText('m-s2-d', t.mInfo2d);
+  setText('m-s3-t', t.mInfo3); setText('m-s3-d', t.mInfo3d);
+  updateStatusBar();
+}
+
+// ══════════════════════════════════════════════
+// MATERIALS
+// ══════════════════════════════════════════════
+function buildMats() {
+  const grid = document.getElementById('mat-grid');
+  grid.innerHTML = MATS.map(m => `
+    <div class="mat-card ${m.id===selMat.id?'active':''}" onclick="selectMat('${m.id}')">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+        <span style="color:${m.color};font-size:14px">${m.icon}</span>
+        <div class="mat-name" style="color:${m.id===selMat.id?m.color:'var(--text)'}">${lang==='pt'?m.name_pt:m.name_en}</div>
+      </div>
+      <div class="mat-info">${lang==='pt'?m.info_pt:m.info_en}</div>
+      <div class="mat-info" style="margin-top:3px">T<sub>f</sub>=${m.tempMelt}°C · ρ=${m.densTheo}g/cm³</div>
+    </div>`).join('');
+}
+
+function selectMat(id) {
+  selMat = MATS.find(m=>m.id===id);
+  slTemp = Math.round((selMat.perfect.tempLow + selMat.perfect.tempHigh)/2);
+  document.getElementById('sl-temp').min = selMat.sliderMin;
+  document.getElementById('sl-temp').max = selMat.sliderMax;
+  document.getElementById('sl-temp').value = slTemp;
+  document.getElementById('sl-temp-min').textContent = selMat.sliderMin+'°C';
+  document.getElementById('sl-temp-max').textContent = selMat.sliderMax+'°C';
+  buildMats();
+  updateSliders();
+  updateStatusBar();
+  updateTempAlerts();
+  drawMicro(0, 50);
+  currentResult = null;
+  document.getElementById('result-box').style.display = 'none';
+  resetReadouts();
+  chartData = [];
+  drawChart();
+}
+
+// ══════════════════════════════════════════════
+// SLIDERS
+// ══════════════════════════════════════════════
+function updateSliders() {
+  setSlider('temp', slTemp, selMat.sliderMin, selMat.sliderMax, slTemp+'°C', 'var(--orange)');
+  setSlider('time', slTime, 0.5, 8, slTime+'h', 'var(--amber)');
+  setSlider('rate', slRate, 1, 20, slRate+'°C/min', 'var(--cyan)');
+  updateStatusBar();
+}
+
+function setSlider(id, val, mn, mx, label, color) {
+  const pct = ((val-mn)/(mx-mn)*100).toFixed(1);
+  document.getElementById('fill-'+id).style.width = pct+'%';
+  document.getElementById('thumb-'+id).style.left = pct+'%';
+  document.getElementById('v-'+id).textContent = label;
+  document.getElementById('v-'+id).style.color = color;
+}
+
+function onTemp(v) {
+  slTemp = parseInt(v);
+  setSlider('temp', slTemp, selMat.sliderMin, selMat.sliderMax, slTemp+'°C', getTempColor());
+  updateStatusBar();
+  updateTempAlerts();
+  updateReadoutsLive();
+  drawMicroLive();
+}
+function onTime(v) {
+  slTime = parseFloat(v);
+  setSlider('time', slTime, 0.5, 8, slTime+'h', 'var(--amber)');
+  updateStatusBar();
+  updateReadoutsLive();
+}
+function onRate(v) {
+  slRate = parseInt(v);
+  setSlider('rate', slRate, 1, 20, slRate+'°C/min', 'var(--cyan)');
+  updateStatusBar();
+}
+
+function getTempColor() {
+  const r = slTemp/selMat.tempMelt;
+  if(r >= 1) return 'var(--red)';
+  if(r >= 0.88) return '#ff4444';
+  if(r >= 0.75) return 'var(--orange)';
+  return '#4db8ff';
+}
+
+function updateTempAlerts() {
+  const t = T();
+  const el = document.getElementById('temp-alerts');
+  const r = slTemp / selMat.tempMelt;
+  if(r >= 1.0) {
+    el.innerHTML = `<div class="alert alert-danger">${t.alertAboveMelt}</div>`;
+  } else if(r >= 0.88) {
+    el.innerHTML = `<div class="alert alert-warn">${t.alertNearMelt}</div>`;
+  } else if(slTemp >= selMat.perfect.tempLow && slTemp <= selMat.perfect.tempHigh) {
+    el.innerHTML = `<div class="alert alert-ok">${t.alertGoodRange}</div>`;
+  } else {
+    el.innerHTML = '';
+  }
+}
+
+function updateStatusBar() {
+  const t = T();
+  document.getElementById('sb-mat').textContent = lang==='pt'?selMat.name_pt:selMat.name_en;
+  document.getElementById('sb-temp').textContent = slTemp+'°C';
+  document.getElementById('sb-time').textContent = slTime+'h';
+  document.getElementById('sb-rate').textContent = slRate+'°C/min';
+  document.getElementById('score-badge').textContent = 'SCORE: '+totalScore;
+}
+
+// ══════════════════════════════════════════════
+// READOUTS LIVE (preview)
+// ══════════════════════════════════════════════
+function updateReadoutsLive() {
+  if(sinterRunning) return;
+  const r = computeResult(false);
+  setReadout('density', r.density.toFixed(2), r.density/selMat.densTheo*100, 'var(--cyan)');
+  setReadout('porosity', r.porosity.toFixed(1), Math.min(r.porosity*2,100), 'var(--blue)');
+  setReadout('strength', r.strength.toFixed(0), Math.min(r.strength/500*100,100), 'var(--green)');
+  setReadout('grain', r.grain.toFixed(1), Math.min(r.grain/50*100,100), 'var(--amber)');
+}
+
+function setReadout(id, val, pct, color) {
+  const el = document.getElementById('r-'+id);
+  if(el) el.textContent = val;
+  const m = document.getElementById('m-'+id);
+  if(m) { m.style.width = Math.min(pct,100)+'%'; m.style.background = color; }
+}
+
+function resetReadouts() {
+  ['density','porosity','strength','grain'].forEach(k=>{
+    const el = document.getElementById('r-'+k); if(el) el.textContent='—';
+    const m = document.getElementById('m-'+k); if(m) m.style.width='0%';
+  });
+}
+
+// ══════════════════════════════════════════════
+// COMPUTE RESULT
+// ══════════════════════════════════════════════
+function computeResult(finalSinter=true) {
+  const p = selMat.perfect;
+  const m = selMat;
+
+  if(slTemp >= m.tempMelt) {
+    return { quality:'melt', density:0, porosity:100, strength:0, grain:0, score:0 };
+  }
+
+  // Temp score
+  let tScore;
+  if(slTemp < p.tempLow) tScore = Math.max(0,(slTemp-m.sliderMin)/(p.tempLow-m.sliderMin))*0.55;
+  else if(slTemp > p.tempHigh) tScore = Math.max(0,1-(slTemp-p.tempHigh)/(m.sliderMax-p.tempHigh))*0.65;
+  else tScore = 1 - Math.abs(slTemp - (p.tempLow+p.tempHigh)/2) / ((p.tempHigh-p.tempLow)/2) * 0.05;
+
+  // Time score
+  let tmScore;
+  if(slTime < p.timeLow) tmScore = Math.max(0,slTime/p.timeLow)*0.6;
+  else if(slTime > p.timeHigh) tmScore = Math.max(0,1-(slTime-p.timeHigh)/(8-p.timeHigh))*0.75;
+  else tmScore = 1;
+
+  // Rate score
+  let rScore;
+  if(slRate < p.rateLow) rScore = 0.8;
+  else if(slRate > p.rateHigh) rScore = Math.max(0.5,1-(slRate-p.rateHigh)/10);
+  else rScore = 1;
+
+  const score = tScore*0.6 + tmScore*0.3 + rScore*0.1;
+
+  let quality;
+  if(score >= 0.82) quality = 'perfect';
+  else if(slTemp > p.tempHigh && tScore < 0.55) quality = 'over';
+  else quality = 'under';
+
+  let density, porosity, strength, grain;
+  if(quality==='perfect') {
+    density = m.densTheo * (0.95 + score*0.05);
+    porosity = 1 + (1-score)*4;
+    strength = 200 + score*300;
+    grain = 1 + (1-score)*8;
+  } else if(quality==='over') {
+    density = m.densTheo * (0.88+score*0.06);
+    porosity = 4+(1-score)*12;
+    strength = 80+(score)*100;
+    grain = 10+(1-score)*40;
+  } else {
+    density = m.densTheo * (0.45+score*0.45);
+    porosity = 15+(1-score)*45;
+    strength = 5+score*80;
+    grain = 0.5+score*3;
+  }
+
+  const pts = quality==='perfect' ? Math.round(score*100) : quality==='over' ? Math.round(score*40) : Math.round(score*30);
+  return { quality, density, porosity, strength, grain, score, pts };
+}
+
+// ══════════════════════════════════════════════
+// SINTER CYCLE
+// ══════════════════════════════════════════════
+function startSinter() {
+  if(sinterRunning) return;
+  sinterRunning = true;
+  sinterProgress = 0;
+  chartData = [];
+  currentResult = null;
+  document.getElementById('fire-btn').disabled = true;
+  document.getElementById('fire-btn').textContent = T().lSimulating;
+  document.getElementById('result-box').style.display='none';
+
+  const totalSteps = 120;
+  const heatSteps = 40, sinterSteps = 50, coolSteps = 30;
+  let step = 0;
+
+  sinterInterval = setInterval(() => {
+    step++;
+    const pct = step/totalSteps;
+
+    // Compute current temperature
+    let curTemp;
+    if(step <= heatSteps) {
+      curTemp = (slTemp * step/heatSteps);
+      document.getElementById('f-phase').textContent = T().phaseHeat + ' ↑';
+    } else if(step <= heatSteps+sinterSteps) {
+      curTemp = slTemp;
+      document.getElementById('f-phase').textContent = T().phaseSinter + ' ◉';
+    } else {
+      curTemp = slTemp * (1 - (step-heatSteps-sinterSteps)/coolSteps);
+      document.getElementById('f-phase').textContent = T().phaseCool + ' ↓';
+    }
+
+    document.getElementById('f-tempnow').textContent = Math.round(curTemp) + ' °C';
+
+    // Chart data
+    chartData.push({ x: pct, temp: curTemp, phase: step<=heatSteps?0:step<=heatSteps+sinterSteps?1:2 });
+    drawChart();
+
+    // Live furnace
+    furnaceAnim = pct;
+    drawFurnace(curTemp, step<=heatSteps?0:step<=heatSteps+sinterSteps?1:2, pct);
+
+    // Live micro
+    const densProgress = step<=heatSteps ? step/heatSteps*0.3 : step<=heatSteps+sinterSteps ? 0.3+(step-heatSteps)/sinterSteps*0.7 : 1;
+    const r = computeResult(false);
+    drawMicro(densProgress, r.porosity);
+
+    if(step >= totalSteps) {
+      clearInterval(sinterInterval);
+      finishSinter();
+    }
+  }, 50);
+}
+
+function finishSinter() {
+  sinterRunning = false;
+  document.getElementById('fire-btn').disabled = false;
+  document.getElementById('fire-btn').textContent = T().lStart;
+  document.getElementById('f-phase').textContent = T().phaseDone + ' ✓';
+  document.getElementById('f-tempnow').textContent = '25 °C';
+
+  const result = computeResult(true);
+  currentResult = result;
+  totalScore += result.pts || 0;
+  addHistory(result);
+  showResult(result);
+  updateStatusBar();
+
+  // Animate readouts
+  animateReadout('density', result.density.toFixed(2), result.density/selMat.densTheo*100, 'var(--cyan)');
+  animateReadout('porosity', result.porosity.toFixed(1), Math.min(result.porosity*2,100), 'var(--blue)');
+  animateReadout('strength', result.strength.toFixed(0), Math.min(result.strength/500*100,100), 'var(--green)');
+  animateReadout('grain', result.grain.toFixed(1), Math.min(result.grain/50*100,100), 'var(--amber)');
+
+  drawFurnace(25, 3, 1);
+  drawMicro(1, result.porosity);
+}
+
+function animateReadout(id, val, pct, color) {
+  const el = document.getElementById('r-'+id);
+  const m = document.getElementById('m-'+id);
+  if(!el || !m) return;
+  let frame = 0;
+  const target = parseFloat(val);
+  const iv = setInterval(()=>{
+    frame += 0.06;
+    const curr = target * Math.min(frame,1);
+    el.textContent = Number.isInteger(target) ? Math.round(curr) : curr.toFixed(1);
+    m.style.width = Math.min(pct*Math.min(frame,1), 100)+'%';
+    m.style.background = color;
+    if(frame >= 1) { el.textContent = val; clearInterval(iv); }
+  }, 16);
+}
+
+function showResult(result) {
+  const t = T();
+  const box = document.getElementById('result-box');
+  const configs = {
+    perfect: { color:'var(--green)', bg:'rgba(57,255,150,0.06)', bc:'rgba(57,255,150,0.25)', badge:'badge-perfect', label:t.qualPerfect, status:t.statusPerfect },
+    under:   { color:'var(--blue)',  bg:'rgba(77,184,255,0.06)', bc:'rgba(77,184,255,0.25)', badge:'badge-under',   label:t.qualUnder,   status:t.statusUnder },
+    over:    { color:'var(--amber)', bg:'rgba(255,181,71,0.06)', bc:'rgba(255,181,71,0.25)', badge:'badge-over',    label:t.qualOver,    status:t.statusOver },
+    melt:    { color:'var(--red)',   bg:'rgba(255,51,51,0.06)',  bc:'rgba(255,51,51,0.25)',  badge:'badge-melt',    label:t.qualMelt,    status:t.statusMelt },
+  };
+  const c = configs[result.quality];
+  box.style.display='block';
+  box.style.background = c.bg;
+  box.style.borderColor = c.bc;
+  box.style.color = c.color;
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <span class="badge ${c.badge}">${c.label}</span>
+      <span style="font-family:'Orbitron',monospace;font-size:14px;font-weight:900">+${result.pts||0} pts</span>
+    </div>
+    <div style="font-size:12px;opacity:0.9">${c.status}</div>`;
+  box.classList.add('fade-in');
+}
+
+function addHistory(result) {
+  const t = T();
+  const name = lang==='pt'?selMat.name_pt:selMat.name_en;
+  const entry = { mat:name, color:selMat.color, temp:slTemp, time:slTime, rate:slRate, quality:result.quality, pts:result.pts||0 };
+  history.unshift(entry);
+  if(history.length > 10) history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const t = T();
+  const list = document.getElementById('history-list');
+  if(history.length===0) {
+    list.innerHTML = `<div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);text-align:center;padding:16px" id="hist-empty">${t.histEmpty}</div>`;
+    return;
+  }
+  const qualColor = { perfect:'var(--green)', under:'var(--blue)', over:'var(--amber)', melt:'var(--red)' };
+  list.innerHTML = history.map((h,i) => `
+    <div class="history-item" style="opacity:${1-i*0.07}">
+      <div class="hi-dot" style="background:${qualColor[h.quality]||'var(--dim)'}"></div>
+      <div class="hi-mat">${h.mat.split('(')[0].trim()}</div>
+      <div class="hi-params">${h.temp}°C · ${h.time}h · ${h.rate}°C/min</div>
+      <div class="hi-score" style="color:${qualColor[h.quality]||'var(--dim)'}">+${h.pts}</div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════════
+// HINT
+// ══════════════════════════════════════════════
+function updateHint() {
+  const hints = T().hints;
+  document.getElementById('hint-box').textContent = '💡 ' + hints[hintIndex % hints.length];
+  hintIndex++;
+}
+
+// ══════════════════════════════════════════════
+// FURNACE CANVAS
+// ══════════════════════════════════════════════
+let furnaceCtx;
+function initFurnace() {
+  const canvas = document.getElementById('furnace-canvas');
+  furnaceCtx = canvas.getContext('2d');
+  resizeCanvas(canvas);
+  drawFurnace(25, -1, 0);
+}
+
+function resizeCanvas(canvas) {
+  canvas.width = canvas.offsetWidth * devicePixelRatio || canvas.offsetWidth;
+  canvas.height = (canvas.offsetHeight || 220) * devicePixelRatio;
+  canvas.style.height = (canvas.offsetHeight || 220) + 'px';
+}
+
+function drawFurnace(curTemp, phase, progress) {
+  const canvas = document.getElementById('furnace-canvas');
+  const ctx = furnaceCtx;
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  const heat = Math.min(curTemp/selMat.tempMelt, 1.2);
+
+  // Background glow
+  if(heat > 0.1) {
+    const grd = ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,W*0.6);
+    const alpha = Math.min(heat*0.35, 0.35);
+    grd.addColorStop(0, `rgba(255,100,20,${alpha})`);
+    grd.addColorStop(0.5, `rgba(255,50,10,${alpha*0.5})`);
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // Furnace walls (brick pattern)
+  const brickW = W/8, brickH = H/6;
+  for(let row=0;row<8;row++) {
+    for(let col=0;col<10;col++) {
+      const offset = row%2===0?0:brickW/2;
+      const x = col*brickW-offset, y = row*brickH;
+      const bHeat = heat > 0.2 ? heat*0.3 : 0;
+      ctx.fillStyle = `rgba(${Math.round(40+bHeat*60)},${Math.round(20+bHeat*20)},${Math.round(10+bHeat*10)},0.7)`;
+      ctx.fillRect(x+1,y+1,brickW-2,brickH-2);
+      ctx.strokeStyle=`rgba(${Math.round(60+bHeat*80)},${Math.round(30+bHeat*20)},15,0.4)`;
+      ctx.lineWidth=0.5;
+      ctx.strokeRect(x+1,y+1,brickW-2,brickH-2);
+    }
+  }
+
+  // Heat shimmer lines
+  if(heat > 0.3) {
+    const shimmerAlpha = (heat-0.3)*0.5;
+    for(let i=0;i<5;i++) {
+      const x = W*0.1 + (Math.sin(Date.now()*0.002+i*1.3)*0.5+0.5)*W*0.8;
+      const grd2 = ctx.createLinearGradient(x,0,x,H);
+      grd2.addColorStop(0,'transparent');
+      grd2.addColorStop(0.5,`rgba(255,180,50,${shimmerAlpha*0.3})`);
+      grd2.addColorStop(1,'transparent');
+      ctx.beginPath();
+      ctx.strokeStyle = grd2;
+      ctx.lineWidth = 1;
+      ctx.moveTo(x,0); ctx.lineTo(x+Math.sin(Date.now()*0.003+i)*8,H);
+      ctx.stroke();
+    }
+  }
+
+  // Sample (ceramic piece)
+  const cx=W/2, cy=H/2, sw=W*0.2, sh=H*0.22;
+  if(curTemp < selMat.tempMelt) {
+    const meltFactor = Math.max(0,(heat-0.9)/0.3);
+    const cr = sh*0.15*(1-meltFactor);
+
+    // Sample color based on temperature
+    let sr,sg,sb;
+    if(heat<0.3) { sr=200;sg=200;sb=220; }
+    else if(heat<0.6) { sr=255;sg=150-(heat-0.3)*300;sb=50; }
+    else if(heat<0.9) { sr=255;sg=80;sb=20; }
+    else { sr=255;sg=50;sb=10; }
+
+    // Melt distortion
+    if(meltFactor>0) {
+      ctx.beginPath();
+      const drip = sh*meltFactor*0.8;
+      ctx.moveTo(cx-sw/2, cy-sh/2);
+      ctx.lineTo(cx+sw/2, cy-sh/2);
+      ctx.lineTo(cx+sw/2+sw*meltFactor*0.3, cy+sh/2+drip);
+      ctx.lineTo(cx-sw/2-sw*meltFactor*0.3, cy+sh/2+drip);
+      ctx.closePath();
+    } else {
+      roundRect(ctx, cx-sw/2, cy-sh/2, sw, sh, cr);
+    }
+    const sg2 = ctx.createLinearGradient(cx-sw/2,cy-sh/2,cx+sw/2,cy+sh/2);
+    sg2.addColorStop(0,`rgba(${sr},${sg},${sb},0.95)`);
+    sg2.addColorStop(1,`rgba(${Math.round(sr*0.6)},${Math.round(sg*0.5)},${sb*0.3},0.95)`);
+    ctx.fillStyle=sg2;
+    ctx.fill();
+
+    // Glow on sample
+    if(heat>0.2) {
+      ctx.shadowColor=`rgba(${sr},${sg*0.5},0,${heat*0.7})`;
+      ctx.shadowBlur=30*heat*W/600;
+      roundRect(ctx,cx-sw/2,cy-sh/2,sw,sh,cr);
+      ctx.fillStyle=`rgba(${sr},${Math.round(sg*0.5)},0,${heat*0.15})`;
+      ctx.fill();
+      ctx.shadowBlur=0;
+    }
+
+    // Temperature text on sample
+    if(curTemp>100) {
+      ctx.fillStyle=`rgba(255,255,255,${Math.min(heat*1.2,0.9)})`;
+      ctx.font=`bold ${Math.round(H*0.065)}px 'Orbitron',monospace`;
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(Math.round(curTemp)+'°', cx, cy);
+    }
+  } else {
+    // Melted pool
+    ctx.beginPath();
+    ctx.ellipse(cx, cy+sh*0.5, sw*1.2, sh*0.3, 0, 0, Math.PI*2);
+    const poolGrad = ctx.createRadialGradient(cx,cy+sh*0.3,0,cx,cy+sh*0.5,sw*1.2);
+    poolGrad.addColorStop(0,'rgba(255,220,50,0.95)');
+    poolGrad.addColorStop(0.5,'rgba(255,100,20,0.9)');
+    poolGrad.addColorStop(1,'rgba(200,20,0,0.6)');
+    ctx.fillStyle=poolGrad; ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.9)';
+    ctx.font=`bold ${Math.round(H*0.07)}px 'Orbitron',monospace`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('FUNDIU', cx, cy);
+  }
+
+  // Temperature color bar (right side)
+  const barH = H*0.7, barX = W*0.88, barY = H*0.15, barW = W*0.04;
+  const tempGrd = ctx.createLinearGradient(0,barY+barH,0,barY);
+  tempGrd.addColorStop(0,'#4db8ff');
+  tempGrd.addColorStop(0.4,'#ff6b1a');
+  tempGrd.addColorStop(0.8,'#ff3333');
+  tempGrd.addColorStop(1,'#fff');
+  ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fillRect(barX,barY,barW,barH);
+  ctx.fillStyle=tempGrd;
+  const fillH = barH * Math.min(heat,1);
+  ctx.fillRect(barX, barY+barH-fillH, barW, fillH);
+  ctx.strokeStyle='rgba(255,255,255,0.1)'; ctx.lineWidth=0.5;
+  ctx.strokeRect(barX,barY,barW,barH);
+
+  // Emission lines
+  if(heat>0.4) {
+    for(let i=0;i<Math.round(heat*8);i++) {
+      const ex = cx + (Math.random()-0.5)*sw*2;
+      const ey1 = cy + (Math.random()-0.5)*sh;
+      const ey2 = ey1 - Math.random()*H*0.2;
+      ctx.beginPath();
+      ctx.strokeStyle=`rgba(255,${Math.round(200-heat*100)},50,${Math.random()*0.4*heat})`;
+      ctx.lineWidth=0.5;
+      ctx.moveTo(ex,ey1); ctx.lineTo(ex+(Math.random()-0.5)*10,ey2);
+      ctx.stroke();
+    }
+  }
+
+  if(!sinterRunning) {
+    requestAnimationFrame(()=>drawFurnace(curTemp,phase,progress));
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r=0) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ══════════════════════════════════════════════
+// CHART CANVAS
+// ══════════════════════════════════════════════
+let chartCtx;
+function initChart() {
+  const canvas = document.getElementById('chart-canvas');
+  chartCtx = canvas.getContext('2d');
+  resizeCanvas2(canvas, 160);
+  drawChart();
+}
+
+function resizeCanvas2(canvas, h) {
+  canvas.width = canvas.offsetWidth;
+  canvas.height = h;
+}
+
+function drawChart() {
+  const canvas = document.getElementById('chart-canvas');
+  const ctx = chartCtx;
+  const W = canvas.width, H = canvas.height;
+  const pad = { t:10, b:24, l:40, r:10 };
+  const iW = W-pad.l-pad.r, iH = H-pad.t-pad.b;
+
+  ctx.clearRect(0,0,W,H);
+
+  // Background
+  ctx.fillStyle='rgba(6,8,16,0.8)';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle='rgba(255,255,255,0.04)';
+  ctx.lineWidth=1;
+  for(let i=0;i<=4;i++) {
+    const y = pad.t + iH/4*i;
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(W-pad.r,y); ctx.stroke();
+  }
+  for(let i=0;i<=5;i++) {
+    const x = pad.l + iW/5*i;
+    ctx.beginPath(); ctx.moveTo(x,pad.t); ctx.lineTo(x,H-pad.b); ctx.stroke();
+  }
+
+  // Y axis labels
+  ctx.fillStyle='rgba(100,120,160,0.7)';
+  ctx.font=`9px 'Share Tech Mono',monospace`;
+  ctx.textAlign='right';
+  for(let i=0;i<=4;i++) {
+    const temp = selMat.sliderMax - (selMat.sliderMax-selMat.sliderMin)/4*i;
+    ctx.fillText(Math.round(temp)+'°', pad.l-3, pad.t+iH/4*i+3);
+  }
+
+  // X axis labels
+  ctx.textAlign='center';
+  ['0','25','50','75','100%'].forEach((l,i)=>{
+    ctx.fillText(l, pad.l+iW/4*i, H-pad.b+10);
+  });
+
+  // Melt line
+  const meltY = pad.t + iH*(1-(selMat.tempMelt-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+  if(meltY >= pad.t && meltY <= pad.t+iH) {
+    ctx.strokeStyle='rgba(255,51,51,0.4)';
+    ctx.setLineDash([3,4]);
+    ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(pad.l,meltY); ctx.lineTo(W-pad.r,meltY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='rgba(255,51,51,0.7)';
+    ctx.font="8px 'Share Tech Mono',monospace"; ctx.textAlign='left';
+    ctx.fillText('T_f='+selMat.tempMelt+'°C', pad.l+2, meltY-2);
+  }
+
+  // Perfect zone band
+  const pLow = selMat.perfect.tempLow, pHigh = selMat.perfect.tempHigh;
+  const pyHigh = pad.t + iH*(1-(pHigh-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+  const pyLow  = pad.t + iH*(1-(pLow-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+  const clampedPyHigh = Math.max(pad.t, pyHigh);
+  const clampedPyLow  = Math.min(pad.t+iH, pyLow);
+  if(clampedPyLow > clampedPyHigh) {
+    ctx.fillStyle='rgba(57,255,150,0.06)';
+    ctx.fillRect(pad.l, clampedPyHigh, iW, clampedPyLow-clampedPyHigh);
+    ctx.strokeStyle='rgba(57,255,150,0.15)'; ctx.lineWidth=0.5; ctx.setLineDash([2,3]);
+    ctx.beginPath(); ctx.moveTo(pad.l,clampedPyHigh); ctx.lineTo(W-pad.r,clampedPyHigh); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l,clampedPyLow);  ctx.lineTo(W-pad.r,clampedPyLow);  ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Target temperature line (current slider)
+  const targY = pad.t + iH*(1-(slTemp-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+  if(targY>=pad.t && targY<=pad.t+iH) {
+    ctx.strokeStyle='rgba(255,107,26,0.3)';
+    ctx.setLineDash([5,5]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(pad.l,targY); ctx.lineTo(W-pad.r,targY); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if(chartData.length < 2) return;
+
+  // Gradient fill
+  const grdFill = ctx.createLinearGradient(0,pad.t,0,H-pad.b);
+  grdFill.addColorStop(0,'rgba(255,107,26,0.25)');
+  grdFill.addColorStop(1,'rgba(255,107,26,0)');
+  ctx.beginPath();
+  chartData.forEach((d,i)=>{
+    const x = pad.l + d.x*iW;
+    const y = pad.t + iH*(1-(d.temp-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  const lastD = chartData[chartData.length-1];
+  ctx.lineTo(pad.l+lastD.x*iW, pad.t+iH);
+  ctx.lineTo(pad.l, pad.t+iH);
+  ctx.closePath();
+  ctx.fillStyle=grdFill; ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  ctx.strokeStyle='#ff6b1a'; ctx.lineWidth=2; ctx.lineJoin='round';
+  chartData.forEach((d,i)=>{
+    const x = pad.l + d.x*iW;
+    const y = pad.t + iH*(1-(Math.min(d.temp,selMat.sliderMax)-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+
+  // Current point dot
+  const ld = chartData[chartData.length-1];
+  const lx = pad.l+ld.x*iW, ly = pad.t+iH*(1-(Math.min(ld.temp,selMat.sliderMax)-selMat.sliderMin)/(selMat.sliderMax-selMat.sliderMin));
+  ctx.beginPath(); ctx.arc(lx,ly,4,0,Math.PI*2);
+  ctx.fillStyle='#ff6b1a'; ctx.fill();
+  ctx.beginPath(); ctx.arc(lx,ly,8,0,Math.PI*2);
+  ctx.strokeStyle='rgba(255,107,26,0.4)'; ctx.lineWidth=2; ctx.stroke();
+}
+
+// ══════════════════════════════════════════════
+// MICROSTRUCTURE CANVAS
+// ══════════════════════════════════════════════
+let microCtx;
+function initMicro() {
+  const canvas = document.getElementById('micro-canvas');
+  microCtx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth;
+  canvas.height = 130;
+  generateGrains(40);
+  drawMicro(0, 50);
+}
+
+function generateGrains(n) {
+  microGrains = [];
+  for(let i=0;i<n;i++) {
+    microGrains.push({
+      x: Math.random(), y: Math.random(),
+      r: 0.015+Math.random()*0.03,
+      color: selMat.color,
+      sides: 5+Math.floor(Math.random()*4),
+      rot: Math.random()*Math.PI*2
+    });
+  }
+}
+
+function drawMicroLive() {
+  if(sinterRunning) return;
+  const r = computeResult(false);
+  drawMicro(0, r.porosity);
+}
+
+function drawMicro(densProgress, porosity) {
+  const canvas = document.getElementById('micro-canvas');
+  const ctx = microCtx;
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,W,H);
+
+  const scale = 0.6+densProgress*0.4;
+  const alpha = 0.6+densProgress*0.35;
+  const poreFrac = Math.min(porosity/100, 0.9);
+
+  microGrains.forEach(g => {
+    const gx = g.x*W, gy = g.y*H;
+    const gr = g.r*Math.min(W,H)*scale*(0.8+Math.random()*0.1);
+
+    // Grain
+    ctx.save();
+    ctx.translate(gx,gy);
+    ctx.rotate(g.rot+densProgress*0.3);
+    ctx.beginPath();
+    for(let i=0;i<g.sides;i++) {
+      const a = (i/g.sides)*Math.PI*2;
+      const r2 = gr*(0.85+Math.random()*0.15);
+      if(i===0) ctx.moveTo(Math.cos(a)*r2, Math.sin(a)*r2);
+      else ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
+    }
+    ctx.closePath();
+    const grd = ctx.createRadialGradient(0,0,0,0,0,gr);
+    grd.addColorStop(0,g.color.replace('#','rgba(')+','+alpha+')');
+    grd.addColorStop(0.6,g.color+'bb');
+    grd.addColorStop(1,g.color+'44');
+    ctx.fillStyle = grd;
+    ctx.fill();
+    ctx.strokeStyle = g.color+'60'; ctx.lineWidth=0.5; ctx.stroke();
+    ctx.restore();
+
+    // Pores (as dark circles between grains)
+    if(Math.random() < poreFrac*0.3) {
+      const px = gx + (Math.random()-0.5)*gr*3;
+      const py = gy + (Math.random()-0.5)*gr*3;
+      const pr = gr*0.2*(0.5+Math.random()*0.5);
+      ctx.beginPath(); ctx.arc(px,py,pr,0,Math.PI*2);
+      ctx.fillStyle='rgba(0,0,0,0.85)'; ctx.fill();
+      ctx.strokeStyle='rgba(50,50,80,0.5)'; ctx.lineWidth=0.5; ctx.stroke();
+    }
+  });
+
+  // Overlay text
+  const pd = porosity.toFixed(1);
+  document.getElementById('micro-state').textContent = `P=${pd}%`;
+}
+
+// ══════════════════════════════════════════════
+// BACKGROUND STARS
+// ══════════════════════════════════════════════
+function initBg() {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let W,H,particles=[];
+  function resize(){ W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; }
+  resize();
+  window.addEventListener('resize',resize);
+  for(let i=0;i<80;i++) particles.push({
+    x:Math.random()*W, y:Math.random()*H,
+    vx:(Math.random()-0.5)*0.15, vy:(Math.random()-0.5)*0.15,
+    r:Math.random()*1.2+0.2, a:Math.random()*0.4+0.1,
+    color:['#ff6b1a','#ff3333','#ffb547','#4db8ff'][Math.floor(Math.random()*4)]
+  });
+  function loop(){
+    ctx.fillStyle='rgba(6,8,16,0.25)'; ctx.fillRect(0,0,W,H);
+    particles.forEach(p=>{
+      p.x+=p.vx; p.y+=p.vy;
+      if(p.x<0||p.x>W) p.vx*=-1;
+      if(p.y<0||p.y>H) p.vy*=-1;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle=p.color; ctx.globalAlpha=p.a; ctx.fill(); ctx.globalAlpha=1;
+    });
+    requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+// ══════════════════════════════════════════════
+// MODAL
+// ══════════════════════════════════════════════
+function openModal()  { document.getElementById('modal').classList.add('open'); updateUI(); }
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+
+// ══════════════════════════════════════════════
+// RESIZE HANDLER
+// ══════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  const fc = document.getElementById('furnace-canvas');
+  if(fc) { resizeCanvas(fc); drawFurnace(25,-1,0); }
+  const cc = document.getElementById('chart-canvas');
+  if(cc) { resizeCanvas2(cc,160); drawChart(); }
+  const mc = document.getElementById('micro-canvas');
+  if(mc) { mc.width=mc.offsetWidth; mc.height=130; drawMicro(0,50); }
+});
+
+// ══════════════════════════════════════════════
+// BOOT
+// ══════════════════════════════════════════════
+window.addEventListener('load', () => {
+  init();
+  // Live update loop for furnace idle animation
+  setInterval(()=>{
+    if(!sinterRunning) drawFurnace(slTemp*0.05, -1, 0);
+  }, 50);
+  updateReadoutsLive();
+});
+</script>
+</body>
+</html>
